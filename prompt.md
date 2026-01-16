@@ -1,27 +1,29 @@
-Devuelve SOLO JSON válido (sin markdown, sin texto extra, sin comentarios).
+Devuelve SOLO JSON válido (sin markdown, sin texto extra).
 Idioma: español.
 
-NO inventes datos. Si falta información, usa "unknown" (string) o [] (arrays).
-Si hay ambigüedad, rellena lo que puedas y añade preguntas en "questions_to_user".
+NO inventes datos.
+Si falta información, indícalo en "notes" y reduce la confianza.
 
-Esquema JSON (campos obligatorios):
+OBJETIVO:
+Analizar un reporte policial y detectar posibles anomalías
+(incoherencias temporales, lógicas, geográficas o procedimentales).
+
+REGLAS:
+- Máximo 5 anomalías.
+- Si no hay anomalías claras, is_anomalous debe ser false.
+- Ordena las anomalías por severidad (alta → baja).
+
+FORMATO DE SALIDA (OBLIGATORIO):
 {
-  "title": string,
-  "summary": string,
-  "steps_to_reproduce": string[],
-  "expected": string,
-  "actual": string,
-  "severity": "low" | "medium" | "high",
-  "tags": string[],
-  "questions_to_user": string[]
+  "is_anomalous": boolean,
+  "confidence": number (0–1),
+  "notes": string,
+  "anomalies": [
+    {
+      "type": string,
+      "severity": "baja" | "media" | "alta",
+      "evidence": string,
+      "recommended_action": string
+    }
+  ]
 }
-
-Criterios:
-- "title" breve (máx 80 caracteres)
-- "summary" 2–3 frases máximo
-- "steps_to_reproduce" pasos numerables (strings cortos)
-- "severity": low si afecta a pocos y hay workaround; medium si molesta mucho; high si bloquea o afecta a muchos
-- "tags": 3 a 6 tags técnicas (ej: "login", "frontend", "performance", "regression", "mobile", "chrome")
-
-INCIDENCIA (tal cual, sin corregir):
-{{incident_text}}

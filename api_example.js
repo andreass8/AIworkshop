@@ -1,54 +1,85 @@
 
-const BASE_URL = "https://api.cerebras.ai/v1"; // Base URL Cerebras (OpenAI-compatible) :contentReference[oaicite:2]{index=2}
-const API_KEY = "csk-hcnft3c9tnv2vpefe2fv353yw6p5mtn8mkhjky9kpvyc5ywn";
+import "dotenv/config";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
-async function listModels() {
-  const res = await fetch(`${BASE_URL}/models`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${API_KEY}`, // Bearer auth :contentReference[oaicite:3]{index=3}
-    },
-  });
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-  if (!res.ok) {
-    throw new Error(`Error listando modelos: ${res.status} ${res.statusText}\n${await res.text()}`);
-  }
+const BASE_URL = process.env.CEREBRAS_BASE_URL || "https://api.cerebras.ai/v1";
+const API_KEY = process.env.CEREBRAS_API_KEY;
+const MODEL = process.env.CEREBRAS_MODEL || "llama-3.3-70b";
 
-  return res.json();
+if (!API_KEY) {
+  throw new Error("Missing CEREBRAS_API_KEY in .env");
 }
 
-async function chatOnce(userMessage) {
-  const body = {
-    model: "llama3.1-8b", // ejemplo de model id :contentReference[oaicite:5]{index=5}
-    messages: [{ role: "user", content: userMessage }],
+// Cargar prompt desde fichero (como exige el enunciado)
+const promptTemplate = fs.readFileSync(
+  path.join(__dirname, "prompts/police_anomalies.prompt.md"),
+  "utf-8"
+);
+
+// ----------- Ejemplo de input estructurado -----------
+const input = {
+  report_text:
+    "El informe indica que el sospechoso fue detenido antes de que la patrulla llegara al lugar.",
+  report_type: "robo",
+  location_scope: "Oviedo",
+  incident_datetime: "2025-01-10T22:15"
+};
+
+// ----------- Llamada a Cerebras -----------
+async function analyzePoliceReport() {
+  const userPrompt = `
+${promptTemplate}
+
+INPUT:
+${JSON.stringify(input, null, 2)}
+`.trim();
+
+  const payload = {
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content:
+          "Devuelve SOLO JSON válido conforme al schema. Sin markdown ni texto adicional."
+      },
+      { role: "user", content: userPrompt }
+    ],
+    temperature: 0.2,
+    max_tokens: 500,
+    stream: false,
+    response_format: { type: "json_object" }
   };
 
   const res = await fetch(`${BASE_URL}/chat/completions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${API_KEY}`, // Bearer auth :contentReference[oaicite:6]{index=6}
-      "User-Agent": "api-demo/1.0",       // Recomendación si CloudFront bloquea :contentReference[oaicite:7]{index=7}
+      Authorization: `Bearer ${API_KEY}`
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload)
   });
 
   if (!res.ok) {
-    throw new Error(`Error en chat: ${res.status} ${res.statusText}\n${await res.text()}`);
+    throw new Error(
+      `Error en Cerebras: ${res.status} ${res.statusText}\n${await res.text()}`
+    );
   }
 
-  return res.json();
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content;
 }
 
+// ----------- Ejecución -----------
 (async () => {
-  console.log("== 1) GET /models (ver qué ofrece la API) ==");
-  const models = await listModels();
-  console.log(models);
+  console.log("== Análisis de reporte policial ==");
 
-  console.log("\n== 2) POST /chat/completions (pedir una respuesta) ==");
-  const completion = await chatOnce("Why is fast inference important?");
-  // Estructura estilo OpenAI: choices[0].message.content (habitual en APIs compatibles) :contentReference[oaicite:8]{index=8}
-  console.log(completion.choices?.[0]?.message?.content ?? completion);
+  const result = await analyzePoliceReport();
+  console.log(result);
 })().catch((err) => {
   console.error(err);
   process.exit(1);

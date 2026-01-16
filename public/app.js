@@ -1,110 +1,75 @@
 const root = document.getElementById("app");
 
 root.innerHTML = `
-  <h1>Sesión I — LLMs en una Web (Cerebras)</h1>
-  <p class="small">Objetivo: convertir una incidencia en un ticket (JSON) usando un backend seguro.</p>
+  <h1>Detector de anomalías policiales</h1>
 
   <div class="card">
-    <div class="row">
-      <button id="exampleBtn">Cargar ejemplo</button>
+    <form id="form">
+      <textarea id="report_text" placeholder="Texto del reporte" required></textarea>
 
-      <label class="small">
-        Temperature:
-        <input id="temperature" type="number" min="0" max="1.5" step="0.1" value="0.2" />
-      </label>
+      <select id="report_type" required>
+        <option value="">Tipo de reporte</option>
+        <option value="robo">Robo</option>
+        <option value="agresión">Agresión</option>
+        <option value="incidente vial">Incidente vial</option>
+      </select>
 
-      <label class="small">
-        Max tokens:
-        <input id="maxTokens" type="number" min="50" max="1000" step="50" value="350" />
-      </label>
+      <input id="location_scope" placeholder="Localización" />
+      <input id="incident_datetime" type="datetime-local" />
 
-      <button id="runBtn">Ticketify</button>
-      <button id="modelsBtn">Listar modelos</button>
-    </div>
-
-    <textarea id="incident" placeholder="Pega aquí una incidencia 'a lo usuario'..."></textarea>
+      <button type="submit">Analizar</button>
+    </form>
   </div>
 
-  <div class="card">
-    <h3>Salida (raw)</h3>
-    <pre id="raw"></pre>
-    <div class="small" id="usage"></div>
-  </div>
+  <div class="card" id="result" style="display:none;"></div>
 
-  <div class="card">
-    <h3>Validación JSON</h3>
-    <pre id="parsed"></pre>
-  </div>
+  <button id="toggle" style="display:none;">Ver JSON</button>
+  <pre id="raw" style="display:none;"></pre>
 `;
 
-const incidentEl = document.getElementById("incident");
-const tempEl = document.getElementById("temperature");
-const maxEl = document.getElementById("maxTokens");
-const rawEl = document.getElementById("raw");
-const parsedEl = document.getElementById("parsed");
-const usageEl = document.getElementById("usage");
+const form = document.getElementById("form");
+const result = document.getElementById("result");
+const raw = document.getElementById("raw");
+const toggle = document.getElementById("toggle");
 
-const EXAMPLES = [
-  "no me deja entrar. pongo la contraseña y se queda cargando. en el movil sí. en el pc no. pantalla blanca. urgent",
-  "al crear tarea nueva, a veces se borra el texto si pongo fecha y luego cambio el proyecto",
-  "la página de perfil tarda 10 segundos en cargar. ayer iba bien, hoy imposible"
-];
+form.onsubmit = async (e) => {
+  e.preventDefault();
 
-document.getElementById("exampleBtn").addEventListener("click", () => {
-  incidentEl.value = EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)];
-});
-
-document.getElementById("runBtn").addEventListener("click", async () => {
-  rawEl.textContent = "";
-  parsedEl.textContent = "";
-  usageEl.textContent = "";
-
-  // ❌ BUG INTENCIONAL (SyntaxError real): falta una coma después de incidentText
-  // Arreglo en clase: añade una coma al final de la línea "incidentText: incidentEl.value,"
   const payload = {
-    incidentText: incidentEl.value,
-    temperature: Number(tempEl.value),
-    maxTokens: Number(maxEl.value)
+    report_text: report_text.value,
+    report_type: report_type.value,
+    location_scope: location_scope.value,
+    incident_datetime: incident_datetime.value
   };
 
-  try {
-    const r = await fetch("/api/ticket", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
+  const res = await fetch("/api/police-anomalies", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
 
-    const data = await r.json();
-    if (!r.ok) throw new Error(`API error:\n${JSON.stringify(data, null, 2)}`);
+  const data = await res.json();
 
-    rawEl.textContent = data.content || "";
+  result.style.display = "block";
+  result.innerHTML = `
+    <h2>${data.is_anomalous ? "🚨 ANOMALÍA" : "✅ OK"}</h2>
+    <p>Confianza: ${(data.confidence * 100).toFixed(0)}%</p>
+  `;
 
-    if (data.usage) {
-      usageEl.textContent = `usage: prompt=${data.usage.prompt_tokens}, completion=${data.usage.completion_tokens}, total=${data.usage.total_tokens}`;
-    }
+  data.anomalies.forEach(a => {
+    result.innerHTML += `
+      <div class="card ${a.severity}">
+        <strong>${a.type}</strong>
+        <p>${a.evidence}</p>
+        <em>${a.recommended_action}</em>
+      </div>
+    `;
+  });
 
-    try {
-      const obj = JSON.parse(data.content);
-      parsedEl.textContent = "✅ JSON.parse OK\n\n" + JSON.stringify(obj, null, 2);
-    } catch (e) {
-      parsedEl.textContent = "❌ JSON.parse falló\n" + e.message;
-    }
-  } catch (e) {
-    rawEl.textContent = "ERROR:\n" + String(e.message || e);
-  }
-});
+  raw.textContent = JSON.stringify(data, null, 2);
+  toggle.style.display = "block";
+};
 
-document.getElementById("modelsBtn").addEventListener("click", async () => {
-  rawEl.textContent = "";
-  parsedEl.textContent = "";
-  usageEl.textContent = "";
-
-  try {
-    const r = await fetch("/api/models");
-    const data = await r.json();
-    if (!r.ok) throw new Error(`API error:\n${JSON.stringify(data, null, 2)}`);
-    rawEl.textContent = JSON.stringify(data, null, 2);
-  } catch (e) {
-    rawEl.textContent = "ERROR:\n" + String(e.message || e);
-  }
-});
+toggle.onclick = () => {
+  raw.style.display = raw.style.display === "none" ? "block" : "none";
+};

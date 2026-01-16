@@ -1,6 +1,8 @@
 import "dotenv/config";
 import express from "express";
+import fs from "fs";
 import path from "path";
+import Ajv from "ajv";
 import { fileURLToPath } from "url";
 
 const app = express();
@@ -9,82 +11,84 @@ app.use(express.json({ limit: "1mb" }));
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Servir frontend
 app.use(express.static(path.join(__dirname, "public")));
 
-const PORT = Number(process.env.PORT || 3000);
+// Config
+const PORT = process.env.PORT || 3000;
 const CEREBRAS_BASE_URL = process.env.CEREBRAS_BASE_URL || "https://api.cerebras.ai/v1";
 const CEREBRAS_MODEL = process.env.CEREBRAS_MODEL || "llama-3.3-70b";
 const CEREBRAS_API_KEY = process.env.CEREBRAS_API_KEY;
 
-app.get("/api/health", (req, res) => {
-  res.json({ ok: true, service: "llm-workshop-app" });
-});
+// Prompt (archivo EXISTENTE)
+const prompt = fs.readFileSync(path.join(__dirname, "prompt.md"), "utf-8");
 
-// (Extra dinámico) listar modelos disponibles en Cerebras (OpenAI-compatible)
-app.get("/api/models", async (req, res) => {
-  try {
-    if (!CEREBRAS_API_KEY) {
-      return res.status(500).json({ error: "Missing CEREBRAS_API_KEY" });
-    }
-
-    const r = await fetch(`${CEREBRAS_BASE_URL}/models`, {
-      headers: {
-        Authorization: `Bearer ${CEREBRAS_API_KEY}`
+// JSON Schema INLINE (no archivo nuevo)
+const schema = {
+  type: "object",
+  required: ["is_anomalous", "confidence", "notes", "anomalies"],
+  properties: {
+    is_anomalous: { type: "boolean" },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+    notes: { type: "string" },
+    anomalies: {
+      type: "array",
+      maxItems: 5,
+      items: {
+        type: "object",
+        required: ["type", "severity", "evidence", "recommended_action"],
+        properties: {
+          type: { type: "string" },
+          severity: { type: "string", enum: ["baja", "media", "alta"] },
+          evidence: { type: "string" },
+          recommended_action: { type: "string" }
+        }
       }
-    });
-
-    const data = await r.json();
-    if (!r.ok) return res.status(r.status).json(data);
-
-    res.json(data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to list models", details: err?.message ?? String(err) });
+    }
   }
+};
+
+const ajv = new Ajv({ allErrors: true });
+const validate = ajv.compile(schema);
+
+// Health
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true });
 });
 
-// Endpoint principal: ticketify (devuelve JSON en texto, y el front lo parsea)
-app.post("/api/ticket", async (req, res) => {
+// Caso de uso
+app.post("/api/police-anomalies", async (req, res) => {
   try {
     if (!CEREBRAS_API_KEY) {
       return res.status(500).json({ error: "Missing CEREBRAS_API_KEY" });
     }
 
-    const { incidentText = "", temperature = 0.2, maxTokens = 350 } = req.body ?? {};
-    if (!incidentText.trim()) {
-      return res.status(400).json({ error: "incidentText is required" });
+    const { report_text, report_type, location_scope, incident_datetime } = req.body;
+
+    if (!report_text || !report_type) {
+      return res.status(400).json({
+        error: "report_text y report_type son obligatorios"
+      });
     }
 
-    const system = `
-Devuelve SOLO JSON válido (sin markdown, sin texto extra).
-Idioma: español.
-NO inventes datos. Si falta información, usa "unknown" o [].
-Si hay dudas, añade preguntas en "questions_to_user".
+    const userPrompt = `
+${prompt}
 
-Esquema JSON obligatorio:
-{
-  "title": string,
-  "summary": string,
-  "steps_to_reproduce": string[],
-  "expected": string,
-  "actual": string,
-  "severity": "low" | "medium" | "high",
-  "tags": string[],
-  "questions_to_user": string[]
-}
+INPUT:
+${JSON.stringify(
+  { report_text, report_type, location_scope, incident_datetime },
+  null,
+  2
+)}
 `.trim();
-
-    const user = `INCIDENCIA:\n${incidentText}`;
 
     const payload = {
       model: CEREBRAS_MODEL,
       messages: [
-        { role: "system", content: system },
-        { role: "user", content: user }
+        { role: "system", content: "Devuelve SOLO JSON válido conforme al schema." },
+        { role: "user", content: userPrompt }
       ],
-      temperature,
-      max_tokens: maxTokens,
-      stream: false,
-      // JSON “legacy” (funciona bien con instrucción explícita)
+      temperature: 0.2,
       response_format: { type: "json_object" }
     };
 
@@ -100,14 +104,18 @@ Esquema JSON obligatorio:
     const data = await r.json();
     if (!r.ok) return res.status(r.status).json(data);
 
-    const content = data?.choices?.[0]?.message?.content ?? "";
-    res.json({
-      model: data?.model ?? CEREBRAS_MODEL,
-      content,
-      usage: data?.usage ?? null // prompt_tokens / completion_tokens / total_tokens
-    });
+    const parsed = JSON.parse(data.choices[0].message.content);
+
+    if (!validate(parsed)) {
+      return res.status(500).json({
+        error: "Salida no válida según schema",
+        details: validate.errors
+      });
+    }
+
+    res.json(parsed);
   } catch (err) {
-    res.status(500).json({ error: "Ticket generation failed", details: err?.message ?? String(err) });
+    res.status(500).json({ error: err.message });
   }
 });
 

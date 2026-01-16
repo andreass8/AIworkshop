@@ -43,3 +43,127 @@ pre {
   color: #666;
   font-size: 13px;
 }
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f6f8;
+  margin: 0;
+  padding: 20px;
+}
+
+h1 {
+  text-align: center;
+}
+
+form {
+  max-width: 600px;
+  margin: 0 auto 20px;
+  background: #ffffff;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+textarea,
+select,
+input,
+button {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 10px;
+  font-size: 14px;
+}
+
+button {
+  background: #0077cc;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #005fa3;
+}
+
+#result {
+  max-width: 600px;
+  margin: 20px auto;
+}
+
+.card {
+  background: white;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  border-left: 6px solid #999;
+}
+
+.card.alta {
+  border-color: #d9534f;
+}
+
+.card.media {
+  border-color: #f0ad4e;
+}
+
+.card.baja {
+  border-color: #5cb85c;
+}
+
+/* ---------- BADGES ---------- */
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 6px;
+  color: white;
+}
+
+.badge.ok {
+  background-color: #2e7d32; /* verde */
+}
+
+.badge.alerta {
+  background-color: #c62828; /* rojo */
+}
+
+/* ---------- SEVERIDAD ---------- */
+.card.alta {
+  border-left: 6px solid #c62828;
+}
+
+.card.media {
+  border-left: 6px solid #f9a825;
+}
+
+.card.baja {
+  border-left: 6px solid #2e7d32;
+}
+
+.badge.alta {
+  background-color: #c62828;
+}
+
+.badge.media {
+  background-color: #f9a825;
+  color: #000;
+}
+
+.badge.baja {
+  background-color: #2e7d32;
+}
+
+/* ---------- RESULTADOS ---------- */
+#resultCard h2 {
+  margin-top: 0;
+}
+
+#confidence {
+  margin: 8px 0;
+  font-weight: 500;
+}
+
+#anomalies h4 {
+  margin-top: 16px;
+}
